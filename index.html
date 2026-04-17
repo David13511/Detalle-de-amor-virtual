@@ -1,0 +1,426 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Saturno | Regalo Especial</title>
+    <style>
+        body { margin: 0; overflow: hidden; background: #000; cursor: crosshair; touch-action: none; }
+        canvas { display: block; position: absolute; top: 0; left: 0; z-index: 1; }
+        
+        #header-ui {
+            position: absolute;
+            top: 40px;
+            width: 100%;
+            text-align: center;
+            font-size: 2.2rem; 
+            font-family: 'Segoe UI', sans-serif;
+            font-weight: bold;
+            letter-spacing: 5px;
+            text-transform: uppercase;
+            pointer-events: none;
+            z-index: 10;
+            background: linear-gradient(to right, #ff4d6d, #ff9f43, #feca57, #5f27cd, #ff4d6d);
+            background-size: 200% auto;
+            -webkit-background-clip: text;
+            background-clip: text;
+            -webkit-text-fill-color: transparent;
+            animation: shine 3s linear infinite;
+            text-shadow: 0 0 20px rgba(255, 77, 109, 0.5);
+            transition: transform 0.1s ease-out;
+        }
+
+        @keyframes shine { to { background-position: 200% center; } }
+
+        #music-control {
+            position: absolute;
+            top: 25px;
+            right: 40px;
+            width: 40px;
+            height: 40px;
+            z-index: 10000;
+            cursor: pointer;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            filter: drop-shadow(0 0 10px #ff4d6d);
+        }
+
+        /* LETRAS DEBAJO DEL CORAZÓN */
+        #lyrics-container {
+            position: absolute;
+            top: 80px; /* Justo debajo del control de música */
+            right: 10px;
+            width: 250px; /* Un poco más ancho para que quepa bien la letra */
+            text-align: right;
+            color: #ffffff;
+            font-family: 'Segoe UI', sans-serif;
+            font-size: 1.2rem; /* Tamaño intermedio y legible */
+            font-weight: 600;
+            text-shadow: 0 0 10px rgba(255, 77, 109, 0.8), 0 0 5px #000;
+            z-index: 100;
+            pointer-events: none;
+            transition: opacity 0.4s ease;
+            opacity: 0;
+            line-height: 1.3;
+            font-style: italic;
+        }
+
+        .heart-icon {
+            background-color: #ff4d6d;
+            display: inline-block;
+            height: 25px;
+            position: relative;
+            transform: rotate(-45deg);
+            width: 25px;
+            transition: transform 0.3s;
+        }
+
+        .heart-icon:before, .heart-icon:after {
+            content: "";
+            background-color: #ff4d6d;
+            border-radius: 50%;
+            height: 25px;
+            position: absolute;
+            width: 25px;
+        }
+        .heart-icon:before { top: -12.5px; left: 0; }
+        .heart-icon:after { left: 12.5px; top: 0; }
+
+        .pulsating { animation: beat 1s infinite; }
+        @keyframes beat {
+            0% { transform: rotate(-45deg) scale(1); }
+            50% { transform: rotate(-45deg) scale(1.3); }
+            100% { transform: rotate(-45deg) scale(1); }
+        }
+
+        .love-text {
+            position: absolute;
+            color: #ff4d6d;
+            font-family: 'Arial Black', sans-serif;
+            font-size: 2.5rem;
+            pointer-events: none;
+            z-index: 9999;
+            transform: translate(-50%, -50%);
+            animation: floatUp 1.2s ease-out forwards;
+        }
+
+        @keyframes floatUp {
+            0% { opacity: 0; transform: translate(-50%, 0) scale(0.5); }
+            30% { opacity: 1; transform: translate(-50%, -40px) scale(1.2); }
+            100% { opacity: 0; transform: translate(-50%, -120px) scale(1.5); }
+        }
+
+        .heart-particle {
+            position: absolute;
+            width: 12px;
+            height: 12px;
+            background: #ff4d6d;
+            transform: rotate(45deg);
+            pointer-events: none;
+            z-index: 9998;
+            animation: explode 1s ease-out forwards;
+        }
+
+        .heart-particle::before, .heart-particle::after {
+            content: '';
+            position: absolute;
+            width: 12px;
+            height: 12px;
+            border-radius: 50%;
+            background: #ff4d6d;
+        }
+        .heart-particle::before { left: -6px; }
+        .heart-particle::after { top: -6px; }
+
+        @keyframes explode {
+            0% { opacity: 1; transform: translate(-50%, -50%) rotate(45deg) scale(0); }
+            100% { opacity: 0; transform: translate(var(--tx), var(--ty)) rotate(var(--tr)) scale(1.2); }
+        }
+    </style>
+</head>
+<body>
+
+    <div id="header-ui">ERES MI MEJOR REGALO</div>
+
+    <div id="music-control" onclick="toggleMusic()">
+        <div id="heart-visual" class="heart-icon"></div>
+    </div>
+
+    <div id="lyrics-container"></div>
+
+    <audio id="bg-music" loop>
+        <source src="creo en ti.mp3" type="audio/mpeg">
+    </audio>
+
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+    
+    <script>
+        let scene, camera, renderer, saturn, controls, glassSphere, lightParticlesMaterial;
+        let starMaterial; 
+        const audio = document.getElementById('bg-music');
+        const heartVisual = document.getElementById('heart-visual');
+        const headerUI = document.getElementById('header-ui');
+        const lyricsContainer = document.getElementById('lyrics-container');
+
+        // Letras sincronizadas con el ritmo de la canción
+        const lyricsData = [
+            { time: 0.1, text: "Vuelves en cada sueño que tengo..." },
+            { time: 4.8, text: "Caigo de nuevo en tu red" },
+            { time: 9.0, text: "Sé que tarda un tiempo..." },
+            { time: 12.5, text: "Curarme de ti de una vez" },
+            { time: 17.0, text: "Tuve tantos momentos felices" },
+            { time: 21.0, text: "Que olvido lo triste que fue" },
+            { time: 25.0, text: "Darte de mi alma lo que tú echaste a perder" },
+            { time: 32.5, text: "Yo no quería amarte..." },
+            { time: 36.0, text: "Tú me enseñaste a odiarte" },
+            { time: 39.5, text: "Todos los besos que me imaginé..." },
+            { time: 43.5, text: "Vuelven al lugar donde los vi crecer" },
+            { time: 48.5, text: "En Saturno viven los hijos que nunca tuvimos" },
+            { time: 56.5, text: "En Plutón aún se oyen gritos de amor" },
+            { time: 64.5, text: "Y en la Luna gritan a solas tu voz y mi voz" },
+            { time: 72.5, text: "Pidiendo perdón..." },
+            { time: 77.0, text: "Cosa que nunca pudimos hacer peor" }
+        ];
+
+        window.addEventListener('mousemove', (e) => {
+            const moveX = (e.clientX - window.innerWidth / 2) / 40;
+            const moveY = (e.clientY - window.innerHeight / 2) / 40;
+            headerUI.style.transform = `translate(${moveX}px, ${moveY}px)`;
+        });
+
+        function toggleMusic() {
+            if (audio.paused) {
+                audio.play().then(() => heartVisual.classList.add('pulsating'))
+                .catch(() => alert("Toca la pantalla para activar el audio ❤️"));
+            } else {
+                audio.pause();
+                heartVisual.classList.remove('pulsating');
+            }
+        }
+
+        audio.addEventListener('timeupdate', () => {
+            const current = audio.currentTime;
+            const activeLine = lyricsData.reduce((prev, curr) => (current >= curr.time ? curr : prev), null);
+
+            if (activeLine && lyricsContainer.innerHTML !== activeLine.text) {
+                lyricsContainer.style.opacity = 0;
+                setTimeout(() => {
+                    lyricsContainer.innerHTML = activeLine.text;
+                    lyricsContainer.style.opacity = 1;
+                }, 200);
+            }
+        });
+
+        function createTextureSaturn() {
+            const canvas = document.createElement('canvas');
+            canvas.width = 512; canvas.height = 256;
+            const context = canvas.getContext('2d');
+            const gradient = context.createLinearGradient(0, 0, 0, 256);
+            gradient.addColorStop(0, '#1a3c4a');
+            gradient.addColorStop(0.2, '#55a8b4');
+            gradient.addColorStop(0.4, '#d9d0b3');
+            gradient.addColorStop(0.5, '#55a8b4');
+            gradient.addColorStop(0.7, '#d9d0b3');
+            gradient.addColorStop(0.9, '#1a3c4a');
+            context.fillStyle = gradient;
+            context.fillRect(0, 0, 512, 256);
+            return new THREE.CanvasTexture(canvas);
+        }
+
+        function createTextureRings() {
+            const canvas = document.createElement('canvas');
+            canvas.width = 512; canvas.height = 64;
+            const context = canvas.getContext('2d');
+            const gradient = context.createLinearGradient(0, 0, 512, 0);
+            gradient.addColorStop(0, 'rgba(139, 69, 19, 0.8)');
+            gradient.addColorStop(0.3, 'rgba(210, 105, 30, 0.9)');
+            gradient.addColorStop(0.5, 'rgba(255, 165, 0, 0.7)');
+            gradient.addColorStop(0.7, 'rgba(210, 105, 30, 0.9)');
+            gradient.addColorStop(1, 'rgba(139, 69, 19, 0.8)');
+            context.fillStyle = gradient;
+            context.fillRect(0, 0, 512, 64);
+            return new THREE.CanvasTexture(canvas);
+        }
+
+        function init() {
+            scene = new THREE.Scene();
+            camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.1, 2000);
+            camera.position.set(12, 5, 15);
+
+            renderer = new THREE.WebGLRenderer({ antialias: true });
+            renderer.setSize(window.innerWidth, window.innerHeight);
+            renderer.setPixelRatio(window.devicePixelRatio);
+            document.body.appendChild(renderer.domElement);
+
+            controls = new THREE.OrbitControls(camera, renderer.domElement);
+            controls.enableDamping = true;
+
+            scene.add(new THREE.AmbientLight(0x444444));
+            const sunLight = new THREE.DirectionalLight(0xffffff, 1.2);
+            sunLight.position.set(5, 5, 5);
+            scene.add(sunLight);
+
+            const geometry = new THREE.SphereGeometry(3.2, 64, 64); 
+            const material = new THREE.MeshStandardMaterial({ map: createTextureSaturn(), roughness: 0.6, metalness: 0.2 });
+            saturn = new THREE.Mesh(geometry, material);
+
+            const ringGeo = new THREE.RingGeometry(3.8, 6.5, 100);
+            const ringMat = new THREE.MeshBasicMaterial({ map: createTextureRings(), side: THREE.DoubleSide, transparent: true, opacity: 0.8 });
+            const rings = new THREE.Mesh(ringGeo, ringMat);
+            rings.rotation.x = Math.PI / 2;
+            saturn.add(rings);
+            saturn.rotation.z = 0.4; 
+
+            const glassGeo = new THREE.SphereGeometry(7, 64, 64);
+            const glassMat = new THREE.MeshPhongMaterial({ color: 0xffffff, transparent: true, opacity: 0.25, shininess: 100 });
+            glassSphere = new THREE.Mesh(glassGeo, glassMat);
+            scene.add(glassSphere);
+            glassSphere.add(saturn);
+
+            const baseGeo = new THREE.CylinderGeometry(3, 3.5, 1.5, 64);
+            const baseMat = new THREE.MeshStandardMaterial({ color: 0x111111 });
+            const base = new THREE.Mesh(baseGeo, baseMat);
+            base.position.y = -6.5;
+            scene.add(base);
+
+            const lightParticlesGeometry = new THREE.BufferGeometry();
+            const lightCount = 80;
+            const positions = new Float32Array(lightCount * 3);
+            const seeds = new Float32Array(lightCount);
+            for (let i = 0; i < lightCount; i++) {
+                const angle = Math.random() * Math.PI * 2;
+                const radius = Math.random() * 2.8;
+                positions[i * 3] = Math.cos(angle) * radius;
+                positions[i * 3 + 1] = -5.5; 
+                positions[i * 3 + 2] = Math.sin(angle) * radius;
+                seeds[i] = Math.random() * 10;
+            }
+            lightParticlesGeometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+            lightParticlesGeometry.setAttribute('seed', new THREE.BufferAttribute(seeds, 1));
+
+            const vertexShaderPart = `
+                uniform float uTime;
+                attribute float seed;
+                varying float vOpacity;
+                varying float vSeed;
+                void main() {
+                    vSeed = seed;
+                    vec3 pos = position;
+                    float time = uTime + seed;
+                    pos.y += mod(time * 2.0, 12.0);
+                    pos.x += sin(time) * 0.4;
+                    pos.z += cos(time) * 0.4;
+                    vOpacity = smoothstep(12.0, 9.0, pos.y + 5.5) * smoothstep(0.0, 1.0, pos.y + 5.5);
+                    vec4 mvPosition = modelViewMatrix * vec4(pos, 1.0);
+                    gl_PointSize = 8.0 * (100.0 / -mvPosition.z);
+                    gl_Position = projectionMatrix * mvPosition;
+                }
+            `;
+            const fragmentShaderPart = `
+                uniform float uTime;
+                varying float vOpacity;
+                varying float vSeed;
+                vec3 hsv2rgb(vec3 c) {
+                    vec4 K = vec4(1.0, 2.0 / 3.0, 1.0 / 3.0, 3.0);
+                    vec3 p = abs(fract(c.xxx + K.xyz) * 6.0 - K.www);
+                    return c.z * mix(K.xxx, clamp(p - K.xxx, 0.0, 1.0), c.y);
+                }
+                void main() {
+                    if(distance(gl_PointCoord, vec2(0.5)) > 0.5) discard;
+                    float hue = fract(uTime * 0.5 + vSeed);
+                    vec3 color = hsv2rgb(vec3(hue, 0.8, 1.0));
+                    gl_FragColor = vec4(color, vOpacity);
+                }
+            `;
+            lightParticlesMaterial = new THREE.ShaderMaterial({
+                uniforms: { uTime: { value: 0 } },
+                vertexShader: vertexShaderPart, fragmentShader: fragmentShaderPart, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false
+            });
+            scene.add(new THREE.Points(lightParticlesGeometry, lightParticlesMaterial));
+
+            const starGeo = new THREE.BufferGeometry();
+            const starPoints = [];
+            for (let i = 0; i < 12000; i++) {
+                starPoints.push(THREE.MathUtils.randFloatSpread(1000), THREE.MathUtils.randFloatSpread(1000), THREE.MathUtils.randFloatSpread(1000));
+            }
+            starGeo.setAttribute('position', new THREE.Float32BufferAttribute(starPoints, 3));
+            starMaterial = new THREE.PointsMaterial({ color: 0xffffff, size: 0.15, transparent: true, opacity: 1.0 });
+            scene.add(new THREE.Points(starGeo, starMaterial));
+
+            const comets = [];
+            function createComet() {
+                const head = new THREE.Mesh(new THREE.SphereGeometry(0.1, 8, 8), new THREE.MeshBasicMaterial({ color: 0xffffff }));
+                head.position.set((Math.random() - 0.5) * 100, 20, (Math.random() - 0.5) * 50);
+                head.velocity = new THREE.Vector3((Math.random() - 0.5) * 0.2, -(Math.random() * 0.3 + 0.2), (Math.random() - 0.5) * 0.1);
+                scene.add(head); comets.push(head);
+            }
+            setInterval(createComet, 2500);
+
+            window.addEventListener('resize', onWindowResize);
+            window.addEventListener('pointerdown', (e) => {
+                if (e.target.id !== 'music-control' && e.target.parentNode.id !== 'music-control') {
+                    createExplosionEffect(e.clientX, e.clientY);
+                }
+            });
+
+            function animate() {
+                requestAnimationFrame(animate);
+                const time = Date.now() * 0.001;
+                if (saturn) saturn.rotation.y += 0.004;
+                if (glassSphere) {
+                    glassSphere.rotation.y += 0.001;
+                    const hue = (Date.now() % 1000) / 1000;
+                    glassSphere.material.color.setHSL(hue, 0.8, 0.6);
+                }
+                if (starMaterial) starMaterial.opacity = 0.8 + Math.sin(time * 4) * 0.2; 
+                comets.forEach((c, i) => {
+                    c.position.add(c.velocity);
+                    if (c.position.y < -15) { scene.remove(c); comets.splice(i, 1); }
+                });
+                lightParticlesMaterial.uniforms.uTime.value = time;
+                controls.update();
+                renderer.render(scene, camera);
+            }
+            animate();
+        }
+
+        function createExplosionEffect(x, y) {
+            const text = document.createElement('div');
+            text.className = 'love-text';
+            text.innerHTML = '¡TE AMO!';
+            text.style.left = x + 'px';
+            text.style.top = y + 'px';
+            document.body.appendChild(text);
+            setTimeout(() => text.remove(), 1200);
+
+            const particleCount = 12; 
+            for (let i = 0; i < particleCount; i++) {
+                const particle = document.createElement('div');
+                particle.className = 'heart-particle';
+                particle.style.left = x + 'px';
+                particle.style.top = y + 'px';
+                const angle = Math.random() * Math.PI * 2;
+                const distance = 50 + Math.random() * 100;
+                const tx = Math.cos(angle) * distance + 'px';
+                const ty = Math.sin(angle) * distance + 'px';
+                const tr = (Math.random() * 360) + 'deg'; 
+                particle.style.setProperty('--tx', tx);
+                particle.style.setProperty('--ty', ty);
+                particle.style.setProperty('--tr', tr);
+                document.body.appendChild(particle);
+                setTimeout(() => particle.remove(), 1000);
+            }
+        }
+
+        function onWindowResize() {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        }
+
+        init();
+    </script>
+</body>
+</html>
